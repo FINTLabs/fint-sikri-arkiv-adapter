@@ -18,6 +18,7 @@ import no.novari.fint.sikri.data.noark.korrespondansepart.KorrespondansepartServ
 import no.novari.fint.sikri.data.noark.merknad.MerknadService;
 import no.novari.fint.sikri.data.noark.nokkelord.NokkelordService;
 import no.novari.fint.sikri.data.noark.skjerming.SkjermingService;
+import no.novari.fint.sikri.data.samferdsel.SoknadDrosjeloyveFactory;
 import no.novari.fint.sikri.data.utilities.SikriUtils;
 import no.novari.fint.sikri.data.utilities.XmlUtils;
 import no.novari.fint.sikri.model.SikriIdentity;
@@ -26,6 +27,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -70,6 +72,8 @@ public class JournalpostFactory {
 
     @Autowired
     private ArkivressursService arkivressursService;
+    @Autowired
+    private SoknadDrosjeloyveFactory soknadDrosjeloyveFactory;
 
     public JournalpostResource toFintResource(SikriIdentity identity, RegistryEntryType result) {
         JournalpostResource journalpost = new JournalpostResource();
@@ -106,10 +110,27 @@ public class JournalpostFactory {
                 journalpost::setSkjerming);
 
         // TODO: Give FINT Flyt an helping downgrading hand
+        /*
         if (isNotBlank(result.getDowngradingCodeId())) {
             Avskrivning avskrivning = new Avskrivning();
             avskrivning.setAvskrivningsmate(result.getDowngradingCodeId());
             optionalValue(result.getDowngradedDate()).map(XmlUtils::javaDate).ifPresent(avskrivning::setAvskrivningsdato);
+            journalpost.setAvskrivning(avskrivning);
+        }
+        */
+
+        if (result.getFollowedUpDate() != null) {
+            Avskrivning avskrivning = new Avskrivning();
+
+            korrespondansepartService.queryForRegistrering(identity, result.getId().toString())
+                    .filter(recipient -> isNotBlank(recipient.getFollowUpMethodId()))
+                    .findFirst()
+                    .ifPresent(recipient -> {
+                        avskrivning.setAvskrivningsmate(recipient.getFollowUpMethodId());
+                        avskrivning.setAvskrevetAv(recipient.getName());
+                    });
+
+            optionalValue(result.getFollowedUpDate()).map(XmlUtils::javaDate).ifPresent(avskrivning::setAvskrivningsdato);
             journalpost.setAvskrivning(avskrivning);
         }
 
