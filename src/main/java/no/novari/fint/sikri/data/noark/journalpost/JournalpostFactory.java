@@ -110,15 +110,6 @@ public class JournalpostFactory {
                 journalpost::setSkjerming);
 
         // TODO: Give FINT Flyt an helping downgrading hand
-        /*
-        if (isNotBlank(result.getDowngradingCodeId())) {
-            Avskrivning avskrivning = new Avskrivning();
-            avskrivning.setAvskrivningsmate(result.getDowngradingCodeId());
-            optionalValue(result.getDowngradedDate()).map(XmlUtils::javaDate).ifPresent(avskrivning::setAvskrivningsdato);
-            journalpost.setAvskrivning(avskrivning);
-        }
-        */
-
         if (result.getFollowedUpDate() != null) {
             Avskrivning avskrivning = new Avskrivning();
 
