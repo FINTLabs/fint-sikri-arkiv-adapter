@@ -18,6 +18,7 @@ import no.novari.fint.sikri.data.noark.korrespondansepart.KorrespondansepartServ
 import no.novari.fint.sikri.data.noark.merknad.MerknadService;
 import no.novari.fint.sikri.data.noark.nokkelord.NokkelordService;
 import no.novari.fint.sikri.data.noark.skjerming.SkjermingService;
+import no.novari.fint.sikri.data.samferdsel.SoknadDrosjeloyveFactory;
 import no.novari.fint.sikri.data.utilities.SikriUtils;
 import no.novari.fint.sikri.data.utilities.XmlUtils;
 import no.novari.fint.sikri.model.SikriIdentity;
@@ -70,6 +71,8 @@ public class JournalpostFactory {
 
     @Autowired
     private ArkivressursService arkivressursService;
+    @Autowired
+    private SoknadDrosjeloyveFactory soknadDrosjeloyveFactory;
 
     public JournalpostResource toFintResource(SikriIdentity identity, RegistryEntryType result) {
         JournalpostResource journalpost = new JournalpostResource();
@@ -105,10 +108,20 @@ public class JournalpostFactory {
         optionalValue(skjermingService.getSkjermingResource(result::getAccessCodeId, result::getPursuant)).ifPresent(
                 journalpost::setSkjerming);
 
-        if (isNotBlank(result.getDowngradingCodeId())) {
+        if (result.getFollowedUpDate() != null) {
+            log.debug("This journalpost ({}) has a followed up date ({}), we'll set an avskrivning on it.",
+                    result.getId(), result.getFollowedUpDate());
             Avskrivning avskrivning = new Avskrivning();
-            avskrivning.setAvskrivningsmate(result.getDowngradingCodeId());
-            optionalValue(result.getDowngradedDate()).map(XmlUtils::javaDate).ifPresent(avskrivning::setAvskrivningsdato);
+
+            korrespondansepartService.queryForRegistrering(identity, result.getId().toString())
+                    .filter(recipient -> isNotBlank(recipient.getFollowUpMethodId()))
+                    .findFirst()
+                    .ifPresent(recipient -> {
+                        avskrivning.setAvskrivningsmate(recipient.getFollowUpMethodId());
+                        avskrivning.setAvskrevetAv(recipient.getName());
+                    });
+
+            optionalValue(result.getFollowedUpDate()).map(XmlUtils::javaDate).ifPresent(avskrivning::setAvskrivningsdato);
             journalpost.setAvskrivning(avskrivning);
         }
 
@@ -200,6 +213,7 @@ public class JournalpostFactory {
             }
         }
 
+        // TODO: According to mister B. Sanders is downgrading not the same as avskrivning. Consider rewriting.
         optionalValue(journalpostResource.getAvskrivning()).map(Avskrivning::getAvskrivningsmate)
                 .ifPresent(registryEntry::setDowngradingCodeId);
         optionalValue(journalpostResource.getAvskrivning()).map(Avskrivning::getAvskrivningsdato)
