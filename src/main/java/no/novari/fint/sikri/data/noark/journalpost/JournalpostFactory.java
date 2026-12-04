@@ -109,8 +109,9 @@ public class JournalpostFactory {
         optionalValue(skjermingService.getSkjermingResource(result::getAccessCodeId, result::getPursuant)).ifPresent(
                 journalpost::setSkjerming);
 
-        // TODO: Give FINT Flyt an helping downgrading hand
         if (result.getFollowedUpDate() != null) {
+            log.debug("This journalpost ({}) has a followed up date ({}), we'll set an avskrivning on it.",
+                    result.getId(), result.getFollowedUpDate());
             Avskrivning avskrivning = new Avskrivning();
 
             korrespondansepartService.queryForRegistrering(identity, result.getId().toString())
@@ -213,7 +214,7 @@ public class JournalpostFactory {
             }
         }
 
-        // TODO: Give FINT Flyt an helping downgrading hand
+        // TODO: According to mister B. Sanders is downgrading not the same as avskrivning. Consider rewriting.
         optionalValue(journalpostResource.getAvskrivning()).map(Avskrivning::getAvskrivningsmate)
                 .ifPresent(registryEntry::setDowngradingCodeId);
         optionalValue(journalpostResource.getAvskrivning()).map(Avskrivning::getAvskrivningsdato)
