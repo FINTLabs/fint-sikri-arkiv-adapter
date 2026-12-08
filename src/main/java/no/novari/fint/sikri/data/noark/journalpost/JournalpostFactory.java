@@ -1,5 +1,6 @@
 package no.novari.fint.sikri.data.noark.journalpost;
 
+import com.google.common.base.Strings;
 import lombok.extern.slf4j.Slf4j;
 import no.novari.fint.arkiv.sikri.oms.RegistryEntryType;
 import no.novari.fint.arkiv.sikri.oms.SenderRecipientType;
@@ -27,6 +28,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -219,6 +221,14 @@ public class JournalpostFactory {
         optionalValue(journalpostResource.getAvskrivning()).map(Avskrivning::getAvskrivningsdato)
                 .map(xmlUtils::xmlDate)
                 .ifPresent(registryEntry::setDowngradedDate);
+
+        optionalValue(journalpostResource.getAvskrivning()).ifPresent(avskrivning -> {
+            if (Strings.isNullOrEmpty(avskrivning.getAvskrevetAv())) {
+                registryEntry.setSenderRecipient("Ark Ivar");
+            } else {
+                registryEntry.setSenderRecipient(avskrivning.getAvskrevetAv());
+            }
+        });
 
         RegistryEntryDocuments result = new RegistryEntryDocuments(registryEntry);
 
