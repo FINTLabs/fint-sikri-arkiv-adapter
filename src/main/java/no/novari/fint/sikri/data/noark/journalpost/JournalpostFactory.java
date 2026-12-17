@@ -1,5 +1,6 @@
 package no.novari.fint.sikri.data.noark.journalpost;
 
+import com.google.common.base.Strings;
 import lombok.extern.slf4j.Slf4j;
 import no.novari.fint.arkiv.sikri.oms.RegistryEntryType;
 import no.novari.fint.arkiv.sikri.oms.SenderRecipientType;
@@ -18,6 +19,7 @@ import no.novari.fint.sikri.data.noark.korrespondansepart.KorrespondansepartServ
 import no.novari.fint.sikri.data.noark.merknad.MerknadService;
 import no.novari.fint.sikri.data.noark.nokkelord.NokkelordService;
 import no.novari.fint.sikri.data.noark.skjerming.SkjermingService;
+import no.novari.fint.sikri.data.samferdsel.SoknadDrosjeloyveFactory;
 import no.novari.fint.sikri.data.utilities.SikriUtils;
 import no.novari.fint.sikri.data.utilities.XmlUtils;
 import no.novari.fint.sikri.model.SikriIdentity;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -70,6 +73,8 @@ public class JournalpostFactory {
 
     @Autowired
     private ArkivressursService arkivressursService;
+    @Autowired
+    private SoknadDrosjeloyveFactory soknadDrosjeloyveFactory;
 
     public JournalpostResource toFintResource(SikriIdentity identity, RegistryEntryType result) {
         JournalpostResource journalpost = new JournalpostResource();
@@ -105,10 +110,20 @@ public class JournalpostFactory {
         optionalValue(skjermingService.getSkjermingResource(result::getAccessCodeId, result::getPursuant)).ifPresent(
                 journalpost::setSkjerming);
 
-        if (isNotBlank(result.getDowngradingCodeId())) {
+        if (result.getFollowedUpDate() != null) {
+            log.debug("This journalpost ({}) has a followed up date ({}), we'll set an avskrivning on it.",
+                    result.getId(), result.getFollowedUpDate());
             Avskrivning avskrivning = new Avskrivning();
-            avskrivning.setAvskrivningsmate(result.getDowngradingCodeId());
-            optionalValue(result.getDowngradedDate()).map(XmlUtils::javaDate).ifPresent(avskrivning::setAvskrivningsdato);
+
+            korrespondansepartService.queryForRegistrering(identity, result.getId().toString())
+                    .filter(recipient -> isNotBlank(recipient.getFollowUpMethodId()))
+                    .findFirst()
+                    .ifPresent(recipient -> {
+                        avskrivning.setAvskrivningsmate(recipient.getFollowUpMethodId());
+                        avskrivning.setAvskrevetAv(recipient.getName());
+                    });
+
+            optionalValue(result.getFollowedUpDate()).map(XmlUtils::javaDate).ifPresent(avskrivning::setAvskrivningsdato);
             journalpost.setAvskrivning(avskrivning);
         }
 
@@ -200,11 +215,20 @@ public class JournalpostFactory {
             }
         }
 
+        // TODO: According to mister B. Sanders is downgrading not the same as avskrivning. Consider rewriting.
         optionalValue(journalpostResource.getAvskrivning()).map(Avskrivning::getAvskrivningsmate)
                 .ifPresent(registryEntry::setDowngradingCodeId);
         optionalValue(journalpostResource.getAvskrivning()).map(Avskrivning::getAvskrivningsdato)
                 .map(xmlUtils::xmlDate)
                 .ifPresent(registryEntry::setDowngradedDate);
+
+        optionalValue(journalpostResource.getAvskrivning()).ifPresent(avskrivning -> {
+            if (Strings.isNullOrEmpty(avskrivning.getAvskrevetAv())) {
+                registryEntry.setSenderRecipient("Ark Ivar");
+            } else {
+                registryEntry.setSenderRecipient(avskrivning.getAvskrevetAv());
+            }
+        });
 
         RegistryEntryDocuments result = new RegistryEntryDocuments(registryEntry);
 
